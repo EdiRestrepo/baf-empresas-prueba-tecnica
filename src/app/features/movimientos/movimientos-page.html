@@ -1,0 +1,61 @@
+<h1>Consulta de movimientos</h1>
+<p class="subtitulo">
+  Cuenta de compensación <strong>{{ cuenta }}</strong> · Distribuidora Cafetal S.A.S.
+</p>
+
+<form [formGroup]="form" (ngSubmit)="buscar()" novalidate class="filtros" aria-label="Filtros de consulta">
+  <div class="campo">
+    <label for="desde">Desde</label>
+    <input id="desde" type="date" formControlName="desde" [attr.aria-invalid]="form.controls.desde.invalid && form.touched" aria-describedby="errores-filtro" />
+  </div>
+  <div class="campo">
+    <label for="hasta">Hasta</label>
+    <input id="hasta" type="date" formControlName="hasta" [attr.aria-invalid]="form.controls.hasta.invalid && form.touched" aria-describedby="errores-filtro" />
+  </div>
+  <button type="submit" class="boton">Consultar</button>
+  <div id="errores-filtro" class="errores" role="alert">
+    @if (form.touched) {
+      @for (mensaje of mensajesDeFormulario(); track mensaje) {
+        <p>{{ mensaje }}</p>
+      }
+    }
+  </div>
+</form>
+
+<p class="solo-lectores" role="status">
+  @switch (estado()) {
+    @case ('cargando') { Cargando movimientos… }
+    @case ('vacio') { No se encontraron movimientos. }
+    @case ('ok') { Movimientos actualizados. }
+  }
+</p>
+
+@switch (estado()) {
+  @case ('cargando') {
+    <div class="esqueleto" aria-hidden="true">
+      @for (fila of [1, 2, 3, 4, 5]; track fila) {
+        <div class="esqueleto__fila"></div>
+      }
+    </div>
+  }
+  @case ('vacio') {
+    <p class="estado estado--vacio">No hay movimientos para el periodo seleccionado. Pruebe con otro rango de fechas.</p>
+  }
+  @case ('error') {
+    @if (error(); as e) {
+      <div class="estado estado--error" role="alert">
+        <p>{{ e.mensaje }}</p>
+        @if (e.reintentable) {
+          <button type="button" class="boton" (click)="reintentar()">Reintentar</button>
+        }
+      </div>
+    }
+  }
+  @case ('ok') {
+    @if (datos(); as d) {
+      <app-movimientos-resumen [resumen]="d.resumen" />
+      <app-movimientos-tabla [movimientos]="d.movimientos" />
+      <p class="pie-lista">Mostrando los primeros {{ d.movimientos.length }} movimientos del periodo.</p>
+    }
+  }
+}
