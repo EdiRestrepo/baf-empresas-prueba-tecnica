@@ -1,6 +1,6 @@
 ---
 name: codigo-limpio
-description: Reglas de código limpio y mantenible (Java/Spring + Angular/TypeScript) al escribir o revisar código. Úsalo al implementar o refactorizar métodos, clases, servicios, componentes o pruebas, para limitar la longitud de métodos, evitar magic numbers, reducir parámetros y favorecer la reutilización.
+description: Reglas de código limpio y mantenible para Angular/TypeScript (aplicables también a Java/Spring) al escribir o revisar código. Úsalo al implementar o refactorizar métodos, clases, servicios, componentes o pruebas, para limitar la longitud de métodos, evitar magic numbers, reducir parámetros y favorecer la reutilización.
 ---
 
 # Código limpio – Reglas de escritura
