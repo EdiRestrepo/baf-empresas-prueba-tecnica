@@ -1,7 +1,7 @@
+import { LIMITE_TRANSACCIONAL_CENTAVOS } from '../core/config/app.constants';
 import { centavosATexto, textoACentavos } from '../core/format/dinero';
 import { MockRequest, MockResponse, errorApi, respuesta } from './mock-api.types';
 
-export const LIMITE_TRANSACCIONAL_CENTAVOS = 5_000_000_000;
 export const SALDO_SIMULADO_CENTAVOS = 4_000_000_000;
 const OTP_RECHAZADO = '000000';
 const SUFIJO_CUENTA_INVALIDA = '0000';
