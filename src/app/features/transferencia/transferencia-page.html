@@ -1,0 +1,115 @@
+<h1>Transferencia a tercero</h1>
+<p class="subtitulo">Desde la cuenta <strong>0457-332190-88</strong> · Monto en pesos colombianos (COP)</p>
+
+@switch (paso()) {
+  @case ('edicion') {
+    <h2 #titulo tabindex="-1">Datos de la transferencia</h2>
+    @if (aviso(); as mensajeAviso) {
+      <div #alerta class="estado estado--error" role="alert" tabindex="-1">
+        <p>{{ mensajeAviso }}</p>
+      </div>
+    }
+    <form [formGroup]="form" (ngSubmit)="revisar()" novalidate class="formulario" aria-label="Transferencia a tercero">
+      <p class="formulario__nota">Todos los campos son obligatorios.</p>
+      @if (camposPorCorregir() > 0) {
+        <p class="formulario__resumen-errores">Corrija {{ camposPorCorregir() }} campo(s) marcado(s) con error para continuar.</p>
+      }
+
+      <app-campo campo="cuentaDestino" etiqueta="Cuenta destino" ayuda="11 dígitos, sin guiones ni espacios." [error]="mensaje('cuentaDestino')">
+        <input id="cuentaDestino" formControlName="cuentaDestino" inputmode="numeric" autocomplete="off" spellcheck="false"
+          aria-required="true" aria-describedby="cuentaDestino-ayuda cuentaDestino-error"
+          [attr.aria-invalid]="mensaje('cuentaDestino') ? 'true' : null" />
+      </app-campo>
+
+      <app-campo campo="cuentaDestinoConfirmacion" etiqueta="Confirme la cuenta destino"
+        ayuda="Escríbala de nuevo para confirmarla. En este campo no se puede pegar." [error]="mensaje('cuentaDestinoConfirmacion')">
+        <input id="cuentaDestinoConfirmacion" formControlName="cuentaDestinoConfirmacion" noPegar inputmode="numeric"
+          autocomplete="off" spellcheck="false" aria-required="true"
+          aria-describedby="cuentaDestinoConfirmacion-ayuda cuentaDestinoConfirmacion-error"
+          [attr.aria-invalid]="mensaje('cuentaDestinoConfirmacion') ? 'true' : null" />
+      </app-campo>
+
+      <app-campo campo="tipoDocumento" etiqueta="Tipo de documento del beneficiario" [error]="mensaje('tipoDocumento')">
+        <select id="tipoDocumento" formControlName="tipoDocumento" aria-required="true" autocomplete="off"
+          aria-describedby="tipoDocumento-error" [attr.aria-invalid]="mensaje('tipoDocumento') ? 'true' : null">
+          <option value="">Seleccione…</option>
+          @for (tipo of tiposDocumento; track tipo.valor) {
+            <option [value]="tipo.valor">{{ tipo.etiqueta }}</option>
+          }
+        </select>
+      </app-campo>
+
+      <app-campo campo="numeroDocumento" etiqueta="Número de documento" ayuda="Solo dígitos, sin puntos ni dígito de verificación."
+        [error]="mensaje('numeroDocumento')">
+        <input id="numeroDocumento" formControlName="numeroDocumento" inputmode="numeric" autocomplete="off" spellcheck="false"
+          aria-required="true" aria-describedby="numeroDocumento-ayuda numeroDocumento-error"
+          [attr.aria-invalid]="mensaje('numeroDocumento') ? 'true' : null" />
+      </app-campo>
+
+      <app-campo campo="nombre" etiqueta="Nombre del beneficiario" [error]="mensaje('nombre')">
+        <input id="nombre" formControlName="nombre" autocomplete="off" spellcheck="false" aria-required="true"
+          aria-describedby="nombre-error" [attr.aria-invalid]="mensaje('nombre') ? 'true' : null" />
+      </app-campo>
+
+      <app-campo campo="monto" etiqueta="Monto en pesos (COP)" ayuda="Punto para miles y coma para decimales. Máximo 50.000.000,00 COP."
+        [error]="mensaje('monto')">
+        <input id="monto" formControlName="monto" inputmode="decimal" autocomplete="off" spellcheck="false" aria-required="true"
+          aria-describedby="monto-ayuda monto-error" [attr.aria-invalid]="mensaje('monto') ? 'true' : null" />
+      </app-campo>
+
+      <app-campo campo="concepto" etiqueta="Concepto" ayuda="Hasta 80 caracteres." [error]="mensaje('concepto')">
+        <input id="concepto" formControlName="concepto" autocomplete="off" spellcheck="false" aria-required="true"
+          aria-describedby="concepto-ayuda concepto-error" [attr.aria-invalid]="mensaje('concepto') ? 'true' : null" />
+      </app-campo>
+
+      <app-campo campo="otp" etiqueta="Código de Token Andino"
+        ayuda="6 dígitos. Vigente 60 segundos. En escritorio use «Copiar código» y péguelo aquí."
+        [error]="mensaje('otp')">
+        <input id="otp" formControlName="otp" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"
+          aria-required="true" aria-describedby="otp-ayuda otp-error" [attr.aria-invalid]="mensaje('otp') ? 'true' : null" />
+      </app-campo>
+
+      <button type="submit" class="boton">Revisar transferencia</button>
+    </form>
+  }
+  @case ('resumen') {
+    <h2 #titulo tabindex="-1">Revise y confirme</h2>
+    @if (solicitud(); as datos) {
+      <app-transferencia-resumen [solicitud]="datos" (confirmar)="confirmar()" (volver)="volverAEditar()" />
+    }
+  }
+  @case ('enviando') {
+    <h2 #titulo tabindex="-1">Enviando la transferencia</h2>
+    <p role="status" aria-busy="true">Estamos procesando su transferencia. No cierre ni recargue esta pantalla.</p>
+  }
+  @case ('incierto') {
+    <h2 #titulo tabindex="-1">No recibimos confirmación</h2>
+    <div class="estado estado--error" role="alert">
+      <p>{{ mensajeIncierto() }}</p>
+    </div>
+    <div class="acciones">
+      <button type="button" class="boton" (click)="reintentar()">Reintentar envío</button>
+      <a class="boton boton--secundario" routerLink="/movimientos">Verificar en Consulta de movimientos</a>
+    </div>
+  }
+  @case ('exito') {
+    @if (comprobante(); as c) {
+      <h2 #titulo tabindex="-1">
+        {{ c.estado === 'APLICADA' ? 'Transferencia realizada' : 'Transferencia en proceso' }}
+      </h2>
+      <dl class="resumen-lista">
+        <div><dt>Número de transferencia</dt><dd>{{ c.idTransferencia }}</dd></div>
+        <div><dt>Estado</dt><dd>{{ c.estado === 'APLICADA' ? 'Aplicada' : 'En proceso' }}</dd></div>
+        <div><dt>Fecha y hora</dt><dd>{{ fechaHora(c.fechaHora) }}</dd></div>
+        <div><dt>Monto</dt><dd class="resumen-lista__monto">{{ c.monto | monto: 'COP' }}</dd></div>
+        <div><dt>Cuenta destino</dt><dd>{{ c.destinoEnmascarado }}</dd></div>
+      </dl>
+      @if (c.estado === 'EN_PROCESO') {
+        <p class="aviso">La transferencia quedó en proceso. Verifique su estado en Consulta de movimientos antes de repetirla.</p>
+      }
+      <div class="acciones">
+        <button type="button" class="boton" (click)="nuevaTransferencia()">Nueva transferencia</button>
+      </div>
+    }
+  }
+}
