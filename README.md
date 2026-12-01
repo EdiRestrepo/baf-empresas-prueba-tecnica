@@ -2,7 +2,7 @@
 
 Cliente Angular 21 con dos pantallas: **Consulta de movimientos** y **Transferencia a tercero**, construido contra una API simulada del contrato `/api/v1`.
 
-> Estado: Parte 1 (consulta de movimientos + API simulada) completa. Partes 2 y 3 en curso.
+> Estado: Parte 1 (consulta de movimientos + API simulada) y Parte 2 (transferencia a tercero) completas. Parte 3 en curso.
 
 ## Requisitos
 - Node.js 22 o superior y npm 10 o superior.
@@ -36,9 +36,18 @@ src/app/
 - La vista es una unión discriminada `cargando | vacio | error | ok`; `switchMap` cancela la consulta anterior.
 - Los montos se mantienen como **texto decimal** y los totales se calculan en centavos enteros; nunca flotantes.
 
+## Transferencia a tercero (Parte 2)
+Un único formulario → resumen → confirmación → comprobante, con pasos que mueven el foco al encabezado.
+- **Sesión:** cada respuesta trae `X-Sesion-Expira-En`; a los 60 s del vencimiento un diálogo modal ofrece «Extender sesión» (`POST /sesion/renovar`) sin tocar lo escrito. El POST envía `X-CSRF-Token` desde la cookie `csrf` y nunca se manejan tokens de sesión.
+- **Doble débito (INC-4471):** la clave `Idempotency-Key` se genera una vez por operación y se reutiliza en «Reintentar envío»; no hay reintentos automáticos de POST. Ver [DECISIONES.md](./DECISIONES.md) D-07 y D-08.
+- **Datos sensibles:** solo en memoria; sin `localStorage`/`sessionStorage` ni `console`; comprobante con cuenta enmascarada.
+- **Probar errores a mano:** en el panel de simulación elija «504 – Timeout del gateway», confirme una transferencia y vea el estado incierto; vuelva a «Sin error» y pulse «Reintentar envío». Para ver el aviso de sesión ponga la vigencia en 70 s, haga cualquier consulta (la cuenta regresiva arranca con la respuesta) y espere 10 s. Para otros errores 422 use OTP `000000` (OTP_INVALIDO), cuenta destino terminada en `0000` (CUENTA_DESTINO_INVALIDA) o monto de 45.000.000 (FONDOS_INSUFICIENTES).
+
+## Pruebas
+`npm test -- --watch=false` ejecuta todo (Vitest + jsdom): unitarias de formato, validadores, errores y API simulada; componentes de ambas pantallas; revisión de accesibilidad con **axe-core** (WCAG 2.2 AA) sobre el formulario en cada estado; y la regresión de INC-4471 de punta a punta contra la API simulada.
+
 ## Limitaciones actuales
 - La consulta muestra solo la primera página (50 filas); el volumen completo y la búsqueda llegan en la Parte 3.
-- La pantalla Transferencia a tercero llega en la Parte 2.
 
 ## Documentación relacionada
 - [DECISIONES.md](./DECISIONES.md) · [INCIDENTE.md](./INCIDENTE.md) · [RIESGOS.md](./RIESGOS.md) · [GUIA-EXTENSION.md](./GUIA-EXTENSION.md)
