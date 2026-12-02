@@ -1,5 +1,5 @@
 # Registro de decisiones — DS-FE-20261119-oix3
-Inicio: 17:23:10 · Fin de la Parte 1: 18:40:06 · Fin: 19:04:00
+Inicio: 17:23:10 · Fin de la Parte 1: 18:40:06 · Fin: 19:03:28
 
 ## Supuestos
 | # | Supuesto | Por qué lo asumí | Qué cambiaría si es falso |
