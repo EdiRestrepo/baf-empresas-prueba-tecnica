@@ -89,10 +89,15 @@ input[aria-invalid='true'] { border-color: var(--color-error-borde); border-widt
 .resumen__moneda dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .resumen__codigo { font-weight: 700; }
 
-.tabla-scroll { overflow-x: auto; background: var(--color-superficie); border: 1px solid var(--color-borde); border-radius: var(--radio); }
-.tabla { width: 100%; border-collapse: collapse; }
+.tabla-scroll { overflow: auto; height: 28rem; background: var(--color-superficie); border: 1px solid var(--color-borde); border-radius: var(--radio); }
+.tabla { width: 100%; min-width: 52rem; border-collapse: collapse; table-layout: fixed; }
 .tabla caption { text-align: left; padding: var(--espacio-2) var(--espacio-3); font-weight: 600; }
-.tabla th, .tabla td { padding: var(--espacio-2) var(--espacio-3); text-align: left; border-top: 1px solid var(--color-borde); white-space: nowrap; }
+.tabla thead th { position: sticky; top: 0; background: var(--color-superficie); z-index: 1; box-shadow: 0 1px 0 var(--color-borde); }
+.tabla th, .tabla td { padding: 0 var(--espacio-3); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabla thead th { height: 2.75rem; }
+.tabla tbody tr[data-fila] { height: 44px; border-top: 1px solid var(--color-borde); }
+.tabla__relleno td { padding: 0; border: 0; }
+.campo--busqueda { flex: 1; min-width: 16rem; }
 .tabla__monto { text-align: right !important; font-variant-numeric: tabular-nums; }
 .etiqueta { font-weight: 600; }
 .etiqueta--debito { color: var(--color-debito); }
