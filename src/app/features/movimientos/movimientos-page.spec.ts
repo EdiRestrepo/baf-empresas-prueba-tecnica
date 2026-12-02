@@ -64,8 +64,55 @@ describe('MovimientosPage', () => {
 
   it('should_show_empty_state_when_there_are_no_movements', async () => {
     await crear(of({ movimientos: [], siguienteCursor: null, resumen: [] }));
-    expect(texto()).toContain('No hay movimientos para el periodo seleccionado');
+    expect(texto()).toContain('No hay movimientos para el filtro seleccionado');
     expect(elemento('table')).toBeNull();
+  });
+
+  describe('búsqueda por texto', () => {
+    afterEach(() => vi.useRealTimers());
+
+    const escribirTexto = (valor: string) => {
+      const campo = elemento('#texto') as HTMLInputElement;
+      campo.value = valor;
+      campo.dispatchEvent(new Event('input'));
+    };
+
+    it('should_search_after_the_debounce_and_only_with_3_or_more_characters', async () => {
+      await crear(of(RESPUESTA));
+      vi.useFakeTimers();
+      escribirTexto('gm');
+      vi.advanceTimersByTime(1000);
+      expect(consultar).toHaveBeenCalledTimes(1);
+
+      escribirTexto('gmf');
+      vi.advanceTimersByTime(299);
+      expect(consultar).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1);
+      expect(consultar).toHaveBeenCalledTimes(2);
+      expect(consultar).toHaveBeenLastCalledWith({ desde: '2026-10-01', hasta: '2026-10-31', texto: 'gmf' });
+    });
+
+    it('should_send_only_the_last_text_when_the_user_keeps_typing', async () => {
+      await crear(of(RESPUESTA));
+      vi.useFakeTimers();
+      ['pse', 'pse-', 'pse-88'].forEach((valor) => {
+        escribirTexto(valor);
+        vi.advanceTimersByTime(100);
+      });
+      vi.advanceTimersByTime(300);
+      expect(consultar).toHaveBeenCalledTimes(2);
+      expect(consultar).toHaveBeenLastCalledWith({ desde: '2026-10-01', hasta: '2026-10-31', texto: 'pse-88' });
+    });
+
+    it('should_clear_the_filter_when_the_text_is_emptied', async () => {
+      await crear(of(RESPUESTA));
+      vi.useFakeTimers();
+      escribirTexto('gmf');
+      vi.advanceTimersByTime(300);
+      escribirTexto('');
+      vi.advanceTimersByTime(300);
+      expect(consultar).toHaveBeenLastCalledWith({ desde: '2026-10-01', hasta: '2026-10-31' });
+    });
   });
 
   it('should_show_error_with_retry_that_requests_again', async () => {
