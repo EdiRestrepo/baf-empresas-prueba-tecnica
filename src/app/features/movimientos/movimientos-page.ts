@@ -1,22 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
-import { BehaviorSubject, Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
-import { RespuestaMovimientos } from '../../core/api/api.models';
-import { describirError } from '../../core/api/errores';
-import { CUENTA_CONSULTA, PERIODO_INICIAL, RANGO_MAX_DIAS } from '../../core/config/app.constants';
+import { debounceTime, distinctUntilChanged, filter, map } from 'rxjs';
+import {
+  CUENTA_CONSULTA, DEBOUNCE_BUSQUEDA_MS, PERIODO_INICIAL, RANGO_MAX_DIAS, TEXTO_BUSQUEDA_MIN,
+} from '../../core/config/app.constants';
 import { diasInclusive } from '../../core/format/fechas';
-import { FiltroMovimientos, MovimientosService } from './movimientos.service';
+import { FiltroMovimientos } from './movimientos.service';
+import { MovimientosStore } from './movimientos.store';
 import { MovimientosResumen } from './movimientos-resumen';
 import { MovimientosTabla } from './movimientos-tabla';
 
-export type VistaMovimientos =
-  | { estado: 'cargando' }
-  | { estado: 'vacio' }
-  | { estado: 'error'; mensaje: string; reintentable: boolean }
-  | { estado: 'ok'; datos: RespuestaMovimientos };
-
-const CARGANDO: VistaMovimientos = { estado: 'cargando' };
 const MENSAJE_RANGO_INVERTIDO = 'La fecha desde no puede ser posterior a la fecha hasta.';
 const MENSAJE_RANGO_EXCEDIDO = `El rango no puede superar ${RANGO_MAX_DIAS} días.`;
 
@@ -27,21 +21,22 @@ function rangoFechasValido(grupo: AbstractControl): ValidationErrors | null {
   return diasInclusive(desde, hasta) > RANGO_MAX_DIAS ? { rango: MENSAJE_RANGO_EXCEDIDO } : null;
 }
 
-function aVista(datos: RespuestaMovimientos): VistaMovimientos {
-  return datos.movimientos.length === 0 ? { estado: 'vacio' } : { estado: 'ok', datos };
-}
+/** Un texto de 1 o 2 caracteres no se consulta (el contrato exige mínimo 3); vacío limpia el filtro. */
+const esBusquedaConsultable = (texto: string): boolean => texto.length === 0 || texto.length >= TEXTO_BUSQUEDA_MIN;
 
 @Component({
   selector: 'app-movimientos-page',
   imports: [ReactiveFormsModule, MovimientosResumen, MovimientosTabla],
   templateUrl: './movimientos-page.html',
+  providers: [MovimientosStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MovimientosPage {
-  private readonly servicio = inject(MovimientosService);
-  private readonly filtro$ = new BehaviorSubject<FiltroMovimientos>({ ...PERIODO_INICIAL });
-
+  protected readonly store = inject(MovimientosStore);
   protected readonly cuenta = CUENTA_CONSULTA;
+  protected readonly esqueleto = [1, 2, 3, 4, 5];
+  protected readonly textoMinimo = TEXTO_BUSQUEDA_MIN;
+  protected readonly texto = new FormControl('', { nonNullable: true });
   protected readonly form = new FormGroup(
     {
       desde: new FormControl<string>(PERIODO_INICIAL.desde, { nonNullable: true, validators: Validators.required }),
@@ -50,31 +45,26 @@ export class MovimientosPage {
     { validators: rangoFechasValido },
   );
 
-  // switchMap cancela la consulta anterior si llega un filtro nuevo.
-  protected readonly vista = toSignal(this.filtro$.pipe(switchMap((filtro) => this.cargar(filtro))), {
-    initialValue: CARGANDO,
-  });
-
-  protected readonly estado = computed(() => this.vista().estado);
-  protected readonly datos = computed(() => {
-    const vista = this.vista();
-    return vista.estado === 'ok' ? vista.datos : null;
-  });
-  protected readonly error = computed(() => {
-    const vista = this.vista();
-    return vista.estado === 'error' ? vista : null;
-  });
+  constructor() {
+    this.store.consultar(this.filtroActual());
+    // La búsqueda filtra mientras se escribe: debounce evita una petición por tecla y el store cancela la anterior.
+    this.texto.valueChanges
+      .pipe(
+        debounceTime(DEBOUNCE_BUSQUEDA_MS),
+        map((texto) => texto.trim()),
+        filter(esBusquedaConsultable),
+        distinctUntilChanged(),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.buscar());
+  }
 
   protected buscar(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-    this.filtro$.next(this.form.getRawValue());
-  }
-
-  protected reintentar(): void {
-    this.filtro$.next({ ...this.filtro$.value });
+    this.store.consultar(this.filtroActual());
   }
 
   protected mensajesDeFormulario(): string[] {
@@ -86,11 +76,9 @@ export class MovimientosPage {
     return mensajes;
   }
 
-  private cargar(filtro: FiltroMovimientos): Observable<VistaMovimientos> {
-    return this.servicio.consultar(filtro).pipe(
-      map(aVista),
-      catchError((error: unknown) => of<VistaMovimientos>({ estado: 'error', ...describirError(error) })),
-      startWith(CARGANDO),
-    );
+  private filtroActual(): FiltroMovimientos {
+    const filtro: FiltroMovimientos = this.form.getRawValue();
+    const texto = this.texto.value.trim();
+    return texto.length >= TEXTO_BUSQUEDA_MIN ? { ...filtro, texto } : filtro;
   }
 }

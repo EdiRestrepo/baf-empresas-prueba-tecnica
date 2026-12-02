@@ -12,6 +12,11 @@
     <label for="hasta">Hasta</label>
     <input id="hasta" type="date" formControlName="hasta" [attr.aria-invalid]="form.controls.hasta.invalid && form.touched" aria-describedby="errores-filtro" />
   </div>
+  <div class="campo campo--busqueda">
+    <label for="texto">Buscar en descripción o referencia</label>
+    <input id="texto" type="search" [formControl]="texto" autocomplete="off" spellcheck="false" aria-describedby="texto-ayuda" />
+    <p id="texto-ayuda" class="campo__ayuda">Escriba al menos {{ textoMinimo }} caracteres; la lista se actualiza sola.</p>
+  </div>
   <button type="submit" class="boton">Consultar</button>
   <div id="errores-filtro" class="errores" role="alert">
     @if (form.touched) {
@@ -23,39 +28,51 @@
 </form>
 
 <p class="solo-lectores" role="status">
-  @switch (estado()) {
+  @switch (store.estado()) {
     @case ('cargando') { Cargando movimientos… }
     @case ('vacio') { No se encontraron movimientos. }
     @case ('ok') { Movimientos actualizados. }
   }
 </p>
 
-@switch (estado()) {
+@switch (store.estado()) {
   @case ('cargando') {
     <div class="esqueleto" aria-hidden="true">
-      @for (fila of [1, 2, 3, 4, 5]; track fila) {
+      @for (fila of esqueleto; track fila) {
         <div class="esqueleto__fila"></div>
       }
     </div>
   }
   @case ('vacio') {
-    <p class="estado estado--vacio">No hay movimientos para el periodo seleccionado. Pruebe con otro rango de fechas.</p>
+    <p class="estado estado--vacio">No hay movimientos para el filtro seleccionado. Pruebe con otro rango de fechas o con otro texto.</p>
   }
   @case ('error') {
-    @if (error(); as e) {
+    @if (store.error(); as e) {
       <div class="estado estado--error" role="alert">
         <p>{{ e.mensaje }}</p>
         @if (e.reintentable) {
-          <button type="button" class="boton" (click)="reintentar()">Reintentar</button>
+          <button type="button" class="boton" (click)="store.reintentar()">Reintentar</button>
         }
       </div>
     }
   }
   @case ('ok') {
-    @if (datos(); as d) {
-      <app-movimientos-resumen [resumen]="d.resumen" />
-      <app-movimientos-tabla [movimientos]="d.movimientos" />
-      <p class="pie-lista">Mostrando los primeros {{ d.movimientos.length }} movimientos del periodo.</p>
+    <app-movimientos-resumen [resumen]="store.resumen()" />
+    <p class="pie-lista">
+      Mostrando {{ store.movimientos().length.toLocaleString('es-CO') }} de {{ store.total().toLocaleString('es-CO') }} movimientos.
+      @if (store.movimientos().length < store.total()) {
+        Siga desplazándose para cargar más.
+      }
+    </p>
+    <app-movimientos-tabla [movimientos]="store.movimientos()" [total]="store.total()" (cercaDelFinal)="store.cargarMas()" />
+    @if (store.cargandoMas()) {
+      <p class="pie-lista">Cargando más movimientos…</p>
+    }
+    @if (store.errorMas(); as mensaje) {
+      <div class="estado estado--error" role="alert">
+        <p>{{ mensaje }} Los movimientos ya cargados siguen disponibles.</p>
+        <button type="button" class="boton" (click)="store.reintentarMas()">Reintentar carga</button>
+      </div>
     }
   }
 }
