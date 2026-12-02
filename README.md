@@ -5,15 +5,30 @@ Cliente Angular 21 con dos pantallas: **Consulta de movimientos** y **Transferen
 > Estado: las tres partes están completas. Ver los entregables al final.
 
 ## Requisitos
-- Node.js 22 o superior y npm 10 o superior.
+- **Node.js** `^20.19`, `^22.12` o `>=24` (requisito de Angular 21; probado con 22.13) y **npm 10 o superior**.
+- **Git** para clonar el repositorio.
+- Navegadores objetivo: Chrome, Edge y Firefox (dos últimas versiones). No hay back-end: la API se simula dentro de la aplicación.
 
-## Comandos
-| Acción | Comando |
-|---|---|
-| Instalar | `npm install` |
-| Ejecutar (http://localhost:4200) | `npm start` |
-| **Probar (un solo comando)** | `npm test -- --watch=false` |
-| Compilar | `npm run build` |
+## Instalar, ejecutar y probar
+```bash
+git clone https://github.com/EdiRestrepo/baf-empresas-prueba-tecnica.git
+cd baf-empresas-prueba-tecnica
+npm ci                          # instalar (usa package-lock.json; también sirve `npm install`)
+npm start                       # ejecutar → http://localhost:4200
+npm test -- --watch=false       # probar: un solo comando, termina solo
+npm run build                   # compilar a dist/baf-empresas/browser
+```
+
+| Acción | Comando | Resultado esperado |
+|---|---|---|
+| Instalar | `npm ci` | dependencias en `node_modules/` |
+| Ejecutar | `npm start` | servidor de desarrollo en http://localhost:4200 (abre en «Consulta de movimientos») |
+| **Probar (un solo comando)** | `npm test -- --watch=false` | 12 archivos y 112 pruebas en verde (unitarias, componentes, accesibilidad con axe-core y rendimiento) |
+| Ver las mediciones de rendimiento | `npm test -- --watch=false --reporters verbose` | imprime las líneas `[rendimiento]` |
+| Compilar | `npm run build` | paquete de producción sin errores |
+| Auditar dependencias | `npm audit --omit=dev` | 0 vulnerabilidades |
+
+No hacen falta variables de entorno ni servicios externos.
 
 ## Cómo se simula la API y por qué
 La API se simula **dentro del navegador** con un `HttpInterceptor` ([mock-api.interceptor.ts](src/app/mock-api/mock-api.interceptor.ts)) que atiende toda URL que empiece por `/api/v1`, sin llamadas de red reales.
@@ -25,16 +40,42 @@ La API se simula **dentro del navegador** con un `HttpInterceptor` ([mock-api.in
 - **Por qué:** cero dependencias, funciona igual en la app y en las pruebas, y cancelar la suscripción cancela la «petición». Descartadas: MSW (service worker y configuración extra) y json-server (no soporta cursor, idempotencia ni los totales del contrato).
 
 ## Arquitectura
+Angular 21, componentes standalone, `OnPush` y Signals; carga diferida por ruta; sin librerías de estado ni de UI.
+
 ```
-src/app/
-  core/       constantes, modelos de la API, mensajes de error, formato de dinero y fechas
-  features/   movimientos/ (página, servicio, tabla, resumen)
-  shared/     pipes reutilizables (monto, fecha)
-  mock-api/   API simulada (aislada: las features solo ven HttpClient)
+src/
+  app/
+    core/                 transversal, sin pantallas
+      api/                modelos del contrato (api.models.ts) y mensajes de error (errores.ts)
+      config/             constantes con nombre (límites, tiempos, alturas)
+      format/             dinero, fechas, enmascarado y cálculo de la ventana virtual (funciones puras)
+      http/               interceptores: credenciales + CSRF y lectura de X-Sesion-Expira-En
+      session/            SesionService (cuenta regresiva) y SesionAviso (diálogo «Extender sesión»)
+    features/             una carpeta por pantalla
+      movimientos/        página, store (estado + cursor + cancelación), servicio, tabla virtual, resumen
+      transferencia/      página (formulario → resumen → envío), validadores, errores, servicio, resumen
+    shared/               pipes (monto, fecha), app-campo (etiqueta + ayuda + error), directiva noPegar
+    mock-api/             API simulada: interceptor, lógica pura, generador de datos, panel de control
+  testing/                utilidades de prueba (axe-core); no entra en el paquete de producción
 ```
-- Componentes standalone, `OnPush` y Signals; ruta con lazy loading.
-- La vista es una unión discriminada `cargando | vacio | error | ok`; `switchMap` cancela la consulta anterior.
+
+**Reglas de dependencia:** `features` usa `core` y `shared`; `core` y `shared` no conocen a las features; `mock-api` es el único lugar que simula el servidor y las features nunca lo importan (solo ven `HttpClient`). Para pasar a la API real se retira `mockApiInterceptor` de [app.config.ts](src/app/app.config.ts).
+
+```mermaid
+flowchart LR
+  P[Página<br/>OnPush + Signals] --> S[Store / Servicio]
+  S --> H[HttpClient]
+  H --> I1[credenciales<br/>+ CSRF]
+  I1 --> I2[sesión<br/>X-Sesion-Expira-En]
+  I2 --> M[mock-api<br/>interceptor]
+  M --> A[MockApi<br/>contrato /api/v1]
+  I2 -. segundos restantes .-> SS[SesionService] --> D[SesionAviso]
+```
+
+- La consulta modela su estado como `cargando | vacio | error | ok`; el store cancela la consulta anterior al iniciar otra.
+- La transferencia es una máquina de pasos `edicion → resumen → enviando → exito | incierto`; la clave de idempotencia vive con la operación (D-07).
 - Los montos se mantienen como **texto decimal** y los totales se calculan en centavos enteros; nunca flotantes.
+- Decisiones y alternativas: [DECISIONES.md](./DECISIONES.md).
 
 ## Transferencia a tercero (Parte 2)
 Un único formulario → resumen → confirmación → comprobante, con pasos que mueven el foco al encabezado.
@@ -44,7 +85,7 @@ Un único formulario → resumen → confirmación → comprobante, con pasos qu
 - **Probar errores a mano:** en el panel de simulación elija «504 – Timeout del gateway», confirme una transferencia y vea el estado incierto; vuelva a «Sin error» y pulse «Reintentar envío». Para ver el aviso de sesión ponga la vigencia en 70 s, haga cualquier consulta (la cuenta regresiva arranca con la respuesta) y espere 10 s. Para otros errores 422 use OTP `000000` (OTP_INVALIDO), cuenta destino terminada en `0000` (CUENTA_DESTINO_INVALIDA) o monto de 45.000.000 (FONDOS_INSUFICIENTES).
 
 ## Pruebas
-`npm test -- --watch=false` ejecuta todo (Vitest + jsdom): unitarias de formato, validadores, errores y API simulada; componentes de ambas pantallas; revisión de accesibilidad con **axe-core** (WCAG 2.2 AA) sobre el formulario en cada estado; y la regresión de INC-4471 de punta a punta contra la API simulada.
+`npm test -- --watch=false` ejecuta todo (Vitest + jsdom): unitarias de formato, validadores, errores y API simulada; componentes de ambas pantallas; revisión de accesibilidad con **axe-core** (WCAG 2.2 AA) sobre el formulario en cada estado, el diálogo de sesión y la tabla virtual; la regresión de INC-4471 de punta a punta contra la API simulada; y la medición de rendimiento con 50.000 filas.
 
 ## Volumen y búsqueda (Parte 3)
 - La consulta muestra los 50.000 movimientos con una **ventana virtual**: solo se dibujan las filas visibles (`core/format/ventana.ts`, `movimientos-tabla.ts`). Los totales y la cantidad vienen del `resumen` del servidor.
@@ -59,11 +100,8 @@ Las pruebas automáticas miden en jsdom (`npm test -- --watch=false --reporters 
 4. Repetir en Firefox (Performance y Memory) y comprobar visualmente en los tres navegadores.
 
 ## Entregables
-[README.md](./README.md) · [DECISIONES.md](./DECISIONES.md) · [INCIDENTE.md](./INCIDENTE.md) · [RIESGOS.md](./RIESGOS.md) · [GUIA-EXTENSION.md](./GUIA-EXTENSION.md)
+Archivos obligatorios de la entrega (§11): [README.md](./README.md) · [DECISIONES.md](./DECISIONES.md) · [INCIDENTE.md](./INCIDENTE.md) · [RIESGOS.md](./RIESGOS.md) · [GUIA-EXTENSION.md](./GUIA-EXTENSION.md). El enunciado está en [enunciado-candidato.md](./enunciado-candidato.md).
 
 ## Limitaciones actuales
 - No se puede saltar a una fila lejana sin cargar las anteriores (el cursor solo avanza); ver R-14.
 - Pendiente: verificación manual en Chrome, Edge y Firefox y con lector de pantalla (ver «Qué probé y qué no» en DECISIONES.md).
-
-## Documentación relacionada
-- [DECISIONES.md](./DECISIONES.md) · [INCIDENTE.md](./INCIDENTE.md) · [RIESGOS.md](./RIESGOS.md) · [GUIA-EXTENSION.md](./GUIA-EXTENSION.md)
