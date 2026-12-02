@@ -1,5 +1,5 @@
 # Registro de decisiones — DS-FE-20261119-oix3
-Inicio: 17:23:10 · Fin de la Parte 1: 18:40:06 · Fin: <HH:MM>
+Inicio: 17:23:10 · Fin de la Parte 1: 18:40:06 · Fin: 19:04:00
 
 ## Supuestos
 | # | Supuesto | Por qué lo asumí | Qué cambiaría si es falso |
@@ -140,6 +140,42 @@ Inicio: 17:23:10 · Fin de la Parte 1: 18:40:06 · Fin: <HH:MM>
 - **Consecuencias y trade-offs:** jsdom no calcula contraste ni diseño; el contraste se verificó a mano con la paleta (todos los pares ≥ 4,5:1) y queda pendiente una revisión en navegador real.
 - **Dónde se ve:** `src/testing/axe.ts`, `transferencia-page.spec.ts`, `sesion.spec.ts`.
 
+### D-15 Ventana virtual propia en lugar de renderizar 50.000 filas o usar una librería
+- **Tema:** rendimiento
+- **Contexto:** 50.000 movimientos, interacción ≤ 200 ms y pestaña ≤ 150 MB en equipos de 4 GB; cada fila del DOM cuesta memoria y layout.
+- **Alternativas consideradas:** (a) `@for` con todo: ~300.000 nodos, inutilizable (el problema del portal anterior); (b) paginación con botones: cumple la memoria pero rompe el desplazamiento continuo y obliga a pedir cada página al navegar; (c) `@angular/cdk` virtual scroll: probado, pero está pensado para listas de `div` y complica la tabla semántica con cabecera fija; (d) ventana virtual propia sobre `<table>`.
+- **Decisión:** `calcularVentana` (función pura, O(1)) decide qué filas dibujar según `scrollTop`; filas de relleno `aria-hidden` mantienen la altura; `aria-rowcount`/`aria-rowindex` conservan la semántica; las señales con `equal` evitan redibujar dentro de una fila; se mide la altura real de la fila.
+- **Por qué:** conserva `<table>` nativo (lectores de pantalla, cabecera sticky) sin dependencia nueva y es fácil de probar; la medición con 50.000 filas dio render de 46 ms, scroll de 35 ms máximo y 10 filas en el DOM.
+- **Consecuencias y trade-offs:** debo mantener la altura de fila fija (CSS 44 px + `ALTURA_FILA_PX`); el «buscar con Ctrl+F» del navegador solo ve las filas dibujadas, por eso existe el buscador propio.
+- **Dónde se ve:** `core/format/ventana.ts`, `features/movimientos/movimientos-tabla.ts`, `movimientos-rendimiento.spec.ts`.
+
+### D-16 Carga por cursor bajo demanda en lugar de bajar los 50.000 de una vez
+- **Tema:** datos
+- **Contexto:** el límite es de 60 peticiones/min por sesión y la página máxima es de 200 filas: bajar todo exige 250 peticiones (≥ 4 min y varios 429); el cursor además solo avanza hacia adelante.
+- **Alternativas consideradas:** precargar todo en segundo plano (consume el cupo de la sesión y bloquea la transferencia, que comparte límite); paginación clásica; primera página de 50 filas y luego páginas de 200 cuando el usuario se acerca al final.
+- **Decisión:** la primera consulta trae 50 filas para pintar rápido; al llegar a 20 filas del final se pide la siguiente página de 200. Una sola página en vuelo; un fallo (p. ej. 429) conserva lo cargado, muestra el mensaje y espera «Reintentar carga» (sin reintento automático). Los totales vienen del `resumen` del servidor, no de lo cargado.
+- **Por qué:** respeta el límite y deja cupo para otras acciones, y el usuario ve resultados al instante; el total «50.000» es exacto aunque solo haya 400 filas cargadas.
+- **Consecuencias y trade-offs:** no se puede saltar al final sin cargar lo anterior (R-14); las 50.000 filas se «muestran» progresivamente.
+- **Dónde se ve:** `movimientos.store.ts`, `movimientos-page.html`.
+
+### D-17 Búsqueda: debounce de 300 ms, mínimo 3 caracteres y cancelación de la consulta anterior
+- **Tema:** patrón
+- **Contexto:** la búsqueda filtra mientras se escribe y debe respetar siempre el último texto; el contrato exige mínimo 3 caracteres y hay límite de peticiones.
+- **Alternativas consideradas:** filtrar en el cliente sobre lo cargado (resultados y totales incorrectos: no están los 50.000); una petición por tecla; debounce + cancelación.
+- **Decisión:** `debounceTime(300)` → mínimo 3 caracteres (vacío limpia el filtro) → `distinctUntilChanged`; `MovimientosStore.consultar` cancela la consulta y la página pendiente anteriores, así una respuesta tardía nunca pisa a una nueva. El filtro lo aplica el servidor, que también recalcula los totales.
+- **Por qué:** correctitud (el último texto manda) y poca carga; la cancelación es del mismo flujo RxJS, sin banderas ni contadores.
+- **Consecuencias y trade-offs:** 300 ms de espera antes de ver el resultado; un texto de 1 o 2 caracteres no filtra y la ayuda lo explica.
+- **Dónde se ve:** `movimientos-page.ts`, `movimientos.store.ts`; pruebas «last search», «debounce» y «cancel the pending next page».
+
+### D-18 Estado de la consulta en un store por página, no global
+- **Tema:** arquitectura
+- **Contexto:** la página necesita primera página, páginas siguientes, errores parciales y cancelación; antes estaba en un `switchMap` dentro del componente.
+- **Alternativas consideradas:** NgRx (excesivo para dos pantallas); servicio `root` (estado compartido entre visitas); `@Injectable()` provisto por el componente.
+- **Decisión:** `MovimientosStore` en `providers` del componente, con señales de solo lectura hacia la plantilla.
+- **Por qué:** nace y muere con la pantalla (cancela todo en `ngOnDestroy`) y se prueba sin montar el componente.
+- **Consecuencias y trade-offs:** al volver a la pantalla se vuelve a consultar; no hay caché entre visitas.
+- **Dónde se ve:** `movimientos.store.ts` y `movimientos.store.spec.ts`.
+
 <!-- Plantilla por decisión (copiar y diligenciar):
 ### D-XX <Título corto>
 - **Tema:** stack | arquitectura | patrón | diseño | datos | seguridad | rendimiento | pruebas | operación | proceso | otro
@@ -152,8 +188,22 @@ Inicio: 17:23:10 · Fin de la Parte 1: 18:40:06 · Fin: <HH:MM>
 -->
 
 ## Lo que dejé fuera y por qué
+- **Backend real, login y diseño de alta fidelidad:** el enunciado dice que no se esperan.
+- **E2E con Playwright en Chrome, Edge y Firefox:** el tiempo no alcanzó; quedó como riesgo R-11 y se declara en «Qué probé y qué no».
+- **Prueba con lector de pantalla (NVDA/JAWS):** requiere sesión manual; riesgo R-12.
+- **NgRx, SSR, `@angular/cdk`, librería de UI, Service Worker/modo sin conexión:** no aportan a dos pantallas y añaden peso o configuración.
+- **Reintento automático de cualquier POST:** decisión deliberada por INC-4471 (D-07).
+- **Persistir el borrador del formulario:** prohibido por el requisito de datos sensibles (D-10).
+- **Más endpoints (detalle de movimiento) o pantallas:** el enunciado lo excluye; solo se documentó cómo hacerlo en GUIA-EXTENSION.md.
+- **Internacionalización y tema oscuro:** sin requisito.
 
 ## Si tuviera más tiempo
+1. Ejecutar la misma suite y una de humo con Playwright en Chrome, Edge y Firefox, y medir INP y memoria con DevTools (README, «Medir en el navegador»).
+2. Pasar NVDA y teclado solo por ambas pantallas.
+3. Correr las pruebas de contrato de `mock-api.spec.ts` contra la API real cuando exista el ambiente y reemplazar el interceptor.
+4. Mover el interceptor de simulación detrás de una bandera de `environment` y agregar CI (build + tests + `npm audit`).
+5. Linter con las reglas de `codigo-limpio` (longitud de método, parámetros) y presupuesto de tamaño de bundle.
+6. Pedir al back-end orden descendente o salto por fecha para evitar R-14.
 
 ## Qué probé y qué no
 **Probé (automatizado, `npm test -- --watch=false`)**
@@ -161,9 +211,11 @@ Inicio: 17:23:10 · Fin de la Parte 1: 18:40:06 · Fin: <HH:MM>
 - Pantalla de consulta: carga, vacío, error con reintento, rango inválido, cancelación de la petición anterior.
 - Formulario: validaciones y límite de 50 M, flujo resumen → envío → comprobante, doble clic, reintento con la misma clave tras 504, nueva clave tras rechazo, sin storage ni consola, y regresión de INC-4471 contra la API simulada con la cadena real de interceptores.
 - Sesión: lectura de `X-Sesion-Expira-En`, aviso a los 60 s, extender y vencida.
-- Accesibilidad automática con axe-core (WCAG 2.2 A/AA) en formulario vacío, con errores, resumen, estado incierto y diálogo de sesión.
+- Rendimiento de la tabla con 50.000 filas (`movimientos-rendimiento.spec.ts`, jsdom): render inicial 45,9 ms, scroll máx 35 ms, 10 filas en el DOM, heap +16,7 MB; página de 200 de la API simulada en 24 ms. Todos con presupuesto (200 ms / 150 MB) que hace fallar la prueba.
+- Búsqueda: debounce, mínimo de 3 caracteres, solo gana el último texto y cancelación de la página pendiente.
+- Accesibilidad automática: también sobre la tabla virtualizada con `aria-rowcount`/`aria-rowindex`.
 
 **No probé**
 - Navegación real en Chrome, Edge y Firefox ni lector de pantalla (NVDA/JAWS): las pruebas corren en jsdom. Mitigación: HTML nativo y `browserslist` por defecto de Angular.
 - Contraste de color con axe (jsdom no lo calcula): lo calculé a mano con la paleta (menor razón 5,3:1).
-- Rendimiento y memoria con 50.000 filas: pertenece a la Parte 3.
+- Rendimiento y memoria en un navegador real: los números son de jsdom/Node y solo acotan el costo de JavaScript y DOM; falta medir layout, pintura e INP (README, «Medir en el navegador»).

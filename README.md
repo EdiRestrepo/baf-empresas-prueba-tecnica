@@ -2,7 +2,7 @@
 
 Cliente Angular 21 con dos pantallas: **Consulta de movimientos** y **Transferencia a tercero**, construido contra una API simulada del contrato `/api/v1`.
 
-> Estado: Parte 1 (consulta de movimientos + API simulada) y Parte 2 (transferencia a tercero) completas. Parte 3 en curso.
+> Estado: las tres partes están completas. Ver los entregables al final.
 
 ## Requisitos
 - Node.js 22 o superior y npm 10 o superior.
@@ -46,8 +46,24 @@ Un único formulario → resumen → confirmación → comprobante, con pasos qu
 ## Pruebas
 `npm test -- --watch=false` ejecuta todo (Vitest + jsdom): unitarias de formato, validadores, errores y API simulada; componentes de ambas pantallas; revisión de accesibilidad con **axe-core** (WCAG 2.2 AA) sobre el formulario en cada estado; y la regresión de INC-4471 de punta a punta contra la API simulada.
 
+## Volumen y búsqueda (Parte 3)
+- La consulta muestra los 50.000 movimientos con una **ventana virtual**: solo se dibujan las filas visibles (`core/format/ventana.ts`, `movimientos-tabla.ts`). Los totales y la cantidad vienen del `resumen` del servidor.
+- Las filas se piden **por cursor y bajo demanda** (primera página de 50, siguientes de 200) para respetar el límite de 60 peticiones/min; los fallos de una página (p. ej. 429) conservan lo cargado y ofrecen «Reintentar carga».
+- La búsqueda por texto filtra mientras se escribe (debounce de 300 ms, mínimo 3 caracteres) y **siempre prevalece el último texto**: cada consulta cancela la anterior. Ver D-15 a D-18.
+
+## Medir en el navegador
+Las pruebas automáticas miden en jsdom (`npm test -- --watch=false --reporters verbose` imprime las líneas `[rendimiento]`). Para confirmar en un navegador real:
+1. `npm run build` y servir `dist/baf-empresas/browser` (por ejemplo `npx serve dist/baf-empresas/browser`).
+2. Chrome o Edge → DevTools → **Performance**: grabar mientras se desplaza la lista y se escribe en la búsqueda; ninguna tarea de interacción debe superar 200 ms (INP).
+3. DevTools → **Memory** → Heap snapshot tras cargar varias páginas: debe quedar muy por debajo de 150 MB.
+4. Repetir en Firefox (Performance y Memory) y comprobar visualmente en los tres navegadores.
+
+## Entregables
+[README.md](./README.md) · [DECISIONES.md](./DECISIONES.md) · [INCIDENTE.md](./INCIDENTE.md) · [RIESGOS.md](./RIESGOS.md) · [GUIA-EXTENSION.md](./GUIA-EXTENSION.md)
+
 ## Limitaciones actuales
-- La consulta muestra solo la primera página (50 filas); el volumen completo y la búsqueda llegan en la Parte 3.
+- No se puede saltar a una fila lejana sin cargar las anteriores (el cursor solo avanza); ver R-14.
+- Pendiente: verificación manual en Chrome, Edge y Firefox y con lector de pantalla (ver «Qué probé y qué no» en DECISIONES.md).
 
 ## Documentación relacionada
 - [DECISIONES.md](./DECISIONES.md) · [INCIDENTE.md](./INCIDENTE.md) · [RIESGOS.md](./RIESGOS.md) · [GUIA-EXTENSION.md](./GUIA-EXTENSION.md)
